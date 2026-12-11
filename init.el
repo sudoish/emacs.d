@@ -564,11 +564,15 @@ inside it (Cmd-t)."
 ;; OpenCode speaks ACP itself (`opencode acp').  Claude and Codex need an adapter:
 ;;   npm install -g @agentclientprotocol/claude-agent-acp
 ;;   npm install -g @agentclientprotocol/codex-acp
+(defvar my/default-agent 'opencode
+  "The agent new threads start with: `opencode', `claude-code', `codex' or `pi'.
+Set it in local.el; SPC a M changes it for the session, and it is remembered.")
+
 (use-package agent-shell
   :commands (agent-shell agent-shell-toggle agent-shell-new-shell agent-shell-insert
              agent-shell-opencode-start-agent agent-shell-prompt-compose)
   :init
-  (setq agent-shell-preferred-agent-config 'opencode
+  (setq agent-shell-preferred-agent-config my/default-agent
         ;; Every thread opens in its own tab, or goes to the tab it already
         ;; has (see "Tabs").
         agent-shell-display-action

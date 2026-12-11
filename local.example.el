@@ -3,6 +3,10 @@
 ;; Copy this file to local.el and edit it.  local.el is not in the repo, and
 ;; init.el loads it before anything else, so these `setq's win over its defaults.
 
+;; The agent new threads start with: 'opencode (the default), 'claude-code,
+;; 'codex or 'pi.  Its command must be installed (see INSTALL.md).
+;; (setq my/default-agent 'claude-code)
+
 ;; The project the threads sidebar falls back to when the current buffer has
 ;; none: where your OpenCode crew lives, if you use one.
 ;; (setq my/threads-home (expand-file-name "~/dev/my-crew-home/"))

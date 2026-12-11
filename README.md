@@ -39,7 +39,24 @@ does and why. Read it like a manual.
   `npm install -g @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp`
 - Optional: `rg` for grep and `sqlite3` for the crew sidebar: `brew install ripgrep sqlite`
 
-## Install
+## Install with your coding agent
+
+Paste this into OpenCode, Claude Code, Codex or any coding agent on your Mac:
+
+```text
+Install the Emacs agentic coding setup from https://github.com/sudoish/emacs.d on this Mac.
+Follow https://raw.githubusercontent.com/sudoish/emacs.d/main/INSTALL.md step by step.
+```
+
+The agent checks your machine and asks you a few questions: which agents, which one is the
+default, and the font size. It tells you what it will install and waits for your yes. Then it
+installs what's missing, moves any existing Emacs configuration aside (it never deletes it),
+builds everything and checks the first start. [INSTALL.md](INSTALL.md) has the steps it
+follows, which work by hand too.
+
+## Install by hand
+
+If you have everything under [Requirements](#requirements):
 
 ```sh
 git clone https://github.com/sudoish/emacs.d.git ~/.config/emacs
@@ -57,7 +74,7 @@ away first; the script stops if it finds one.
 
 `local.el` holds settings for one machine and isn't in the repo. `install.sh` starts it from
 `local.example.el`. It loads before the rest of the config, so a `setq` there wins over the
-defaults: fonts, the review prompt, the project the threads sidebar falls back to, and so on.
+defaults: the default agent, fonts, the review prompt, the project the threads sidebar falls back to, and so on.
 
 ## Update
 
@@ -76,6 +93,7 @@ grammars, and leaves your `local.el` alone.
 | `init.el` | Everything else |
 | `local.example.el` | Template for `local.el` |
 | `prompts/` | Prompts sent to agents (`SPC a R` reviews a branch) |
+| `INSTALL.md` | Step-by-step install, written for a coding agent to follow |
 | `install.sh` | Checks, builds the native modules and grammars, starts `local.el` |
 | `site/frame-style/` | Small native module: rounded corners and shadows for the palette and the chat input |
 | `site/appine/` | [Appine](https://github.com/chaoswork/appine), the embedded browser, vendored at v0.1.0 |
