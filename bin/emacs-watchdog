@@ -1,0 +1,29 @@
+#!/bin/sh
+# Watches one Emacs (PID in $1) from outside, because a frozen Emacs can't
+# report on itself.  Every 5 seconds it asks the Emacs server for a reply.
+#   ~20s without one: saves a stack sample to var/hangs/ (harmless; shows
+#                     exactly where Emacs is stuck).
+#   ~35s without one: sends SIGUSR2, which makes Emacs break out of whatever
+#                     Lisp it is running and open the debugger.  Emacs keeps
+#                     running, with every thread intact.
+# Started by init.el; exits when that Emacs does.
+pid="$1"; fails=0
+dir="$(cd "$(dirname "$0")/.." && pwd)/var/hangs"
+client="$(command -v emacsclient || echo /opt/homebrew/bin/emacsclient)"
+ping() {
+  "$client" --eval t >/dev/null 2>&1 &
+  c=$!; ( sleep 4; kill "$c" 2>/dev/null ) & k=$!
+  wait "$c"; r=$?; kill "$k" 2>/dev/null; return $r
+}
+while kill -0 "$pid" 2>/dev/null; do
+  sleep 5
+  if ping; then fails=0; continue; fi
+  fails=$((fails + 1))
+  if [ "$fails" -eq 3 ]; then
+    mkdir -p "$dir"
+    /usr/bin/sample "$pid" 3 -file "$dir/hang-$(date +%Y%m%d-%H%M%S).txt" >/dev/null 2>&1
+  elif [ "$fails" -eq 5 ]; then
+    kill -USR2 "$pid" 2>/dev/null
+    echo "$(date) sent SIGUSR2 to $pid" >> "$dir/watchdog.log"
+  fi
+done

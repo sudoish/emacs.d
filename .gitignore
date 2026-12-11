@@ -1,0 +1,28 @@
+# Installed or built on each machine
+/elpa/
+/eln-cache/
+/tree-sitter/
+*.dylib
+*.so
+*.elc
+
+# State: history, sessions, auto-saves, hang reports
+/var/
+/agent/
+/agent-shell/
+/transient/
+/auto-save-list/
+/history
+/recentf
+/projects
+
+# Settings for this machine only
+/local.el
+/custom.el
+
+# Backups
+*~
+\#*#
+.#*
+*.before-*
+.DS_Store
