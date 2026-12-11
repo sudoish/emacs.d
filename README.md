@@ -11,6 +11,9 @@ of threads and a chat input docked at the bottom.
   sidebar. The input is docked under the conversation and stays at the bottom while it
   scrolls. `SPC a R` asks the agent to review a branch, with the prompt in
   `prompts/review-branch.md`.
+- **Permission card:** when an agent asks to run a command or edit a file, the request floats
+  just above the input, wherever the conversation is scrolled. Answer from the input with `y`
+  (allow), `!` (always allow), `n` (reject) or `v` (view the diff).
 - **Crew:** if you run an [OpenCode](https://opencode.ai) crew (bots that start threads on
   their own), the sidebar lists the bots and their threads. Without one it simply doesn't show.
 - **Command palette:** every prompt (`Cmd-P`, `M-x`, `:`, files, buffers, grep) opens in a

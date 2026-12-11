@@ -4108,6 +4108,238 @@ while a prompt is open, keep Emacs's own display."
   (add-hook 'emacs-startup-hook
             (lambda () (when (display-graphic-p) (my/palette-mode 1)))))
 
+;;; Permission card ------------------------------------------------------------
+
+;; When an agent asks for permission (to run a command, edit a file, fetch a
+;; page), agent-shell writes a dialog into the conversation and scrolls down to
+;; it.  With the input docked, the request now also shows as a card floating
+;; just above the input field, in that thread's column, wherever the
+;; conversation is scrolled to.  It stays until the request is answered.
+;;   y  allow    !  always allow    n  reject (and stop the turn)    v  view diff
+;; The keys answer from the input while the draft is empty; with something
+;; typed they type as usual, and up in the conversation they keep their usual
+;; meaning (n is the next search match there).  The dialog stays in the
+;; conversation as a record, and the view no longer jumps to it.
+;; A thread whose input isn't docked keeps agent-shell's own behaviour.
+
+(defvar my/permission-card-gap 8 "Pixels between the card and the input field.")
+(defvar my/permission--shown (make-hash-table :test #'eq)
+  "Thread buffer -> what its card last showed, to redraw only on change.")
+
+(defun my/permission--pending (thread)
+  "THREAD's unanswered permission requests, as (TOOL-CALL-ID . TOOL-CALL)."
+  (with-current-buffer thread
+    (when-let* ((state (ignore-errors (agent-shell--state))))
+      (let (pending)
+        (map-do (lambda (id tool-call)
+                  (when (map-elt tool-call :permission-request-id)
+                    (push (cons id tool-call) pending)))
+                (map-elt state :tool-calls))
+        (nreverse pending)))))
+
+(defun my/permission--draft-empty-p ()
+  (when-let* ((process (get-buffer-process (current-buffer))))
+    (>= (marker-position (process-mark process)) (point-max))))
+
+(defun my/permission--action (tool-call kind)
+  (seq-find (lambda (action) (equal (map-elt action :kind) kind))
+            (map-elt tool-call :permission-actions)))
+
+(defun my/permission-answer (kind)
+  "Answer the current thread's oldest permission request with KIND, or
+`view' to open its diff.  Returns nil when there is nothing to answer."
+  (when-let* (((derived-mode-p 'agent-shell-mode))
+              (pending (car (my/permission--pending (current-buffer))))
+              (state (agent-shell--state)))
+    (let ((tool-call-id (car pending))
+          (tool-call (cdr pending)))
+      (if (eq kind 'view)
+          (when (map-elt tool-call :diffs)
+            (call-interactively
+             (agent-shell--make-diff-viewing-function
+              :diffs (map-elt tool-call :diffs)
+              :actions (map-elt tool-call :permission-actions)
+              :client (map-elt state :client)
+              :request-id (map-elt tool-call :permission-request-id)
+              :state state
+              :tool-call-id tool-call-id))
+            t)
+        (when-let* ((action (my/permission--action tool-call kind)))
+          (agent-shell--send-permission-response
+           :client (map-elt state :client)
+           :request-id (map-elt tool-call :permission-request-id)
+           :option-id (map-elt action :option-id)
+           :state state
+           :tool-call-id tool-call-id
+           :message-text (format "Selected: %s" (map-elt action :option)))
+          ;; As agent-shell does: a rejected step stops the turn, so you can
+          ;; say what to do instead.
+          (when (equal kind "reject_once")
+            (agent-shell-interrupt t))
+          t)))))
+
+(defvar-keymap my/permission-keys-mode-map)
+
+(define-minor-mode my/permission-keys-mode
+  "Keys that answer a pending permission request (see the card)."
+  :keymap my/permission-keys-mode-map)
+
+(defun my/permission--key (kind)
+  "A command answering with KIND, or doing what the key does otherwise."
+  (lambda ()
+    (interactive)
+    (unless (and (my/agent-dock--input-window-p (selected-window))
+                 (my/permission--draft-empty-p)
+                 (my/permission-answer kind))
+      (let ((my/permission-keys-mode nil))
+        (when-let* ((command (key-binding (this-command-keys-vector))))
+          (call-interactively command))))))
+
+(keymap-set my/permission-keys-mode-map "y" (my/permission--key "allow_once"))
+(keymap-set my/permission-keys-mode-map "!" (my/permission--key "allow_always"))
+(keymap-set my/permission-keys-mode-map "n" (my/permission--key "reject_once"))
+(keymap-set my/permission-keys-mode-map "v" (my/permission--key 'view))
+(with-eval-after-load 'evil
+  (evil-make-overriding-map my/permission-keys-mode-map nil))
+
+(defun my/permission--clean-title (tool-call width)
+  "What TOOL-CALL wants to do, as at most four lines of WIDTH columns."
+  (let* ((title (or (ignore-errors (agent-shell--permission-title :tool-call tool-call))
+                    (map-elt tool-call :title) ""))
+         ;; The title is markdown: drop the code fences around a command.
+         (lines (seq-remove (lambda (line) (or (string-match-p "\\`\\s-*```" line)
+                                               (string-blank-p line)))
+                            (split-string (substring-no-properties title) "\n")))
+         (lines (mapcar (lambda (line) (truncate-string-to-width line width nil nil "…"))
+                        lines)))
+    (if (> (length lines) 4) (append (seq-take lines 3) '("…")) lines)))
+
+(defun my/permission--card-text (pending columns)
+  (let* ((tool-call (cdr (car pending)))
+         (accent (or my/ui-accent (face-attribute 'default :foreground)))
+         (key (lambda (text) (propertize text 'face `(:foreground ,accent :weight bold))))
+         (dim (lambda (text) (propertize text 'face 'shadow)))
+         (icon (if (fboundp 'nerd-icons-codicon)
+                   (my/tab--propo (nerd-icons-codicon "nf-cod-shield" :face 'warning))
+                 "⚠"))
+         (count (when (cdr pending) (format "1 of %d" (length pending))))
+         (indent (propertize " " 'display '(space :width (26))))
+         (air (propertize " \n" 'face '(:height 0.4)))
+         (choices
+          (delq nil
+                (list (and (my/permission--action tool-call "allow_once")
+                           (concat (funcall key "y") (funcall dim " allow")))
+                      (and (my/permission--action tool-call "allow_always")
+                           (concat (funcall key "!") (funcall dim " always allow")))
+                      (and (my/permission--action tool-call "reject_once")
+                           (concat (funcall key "n") (funcall dim " reject")))
+                      (and (map-elt tool-call :diffs)
+                           (concat (funcall key "v") (funcall dim " view diff")))))))
+    (concat
+     air
+     icon (propertize " " 'display '(space :align-to (26)))
+     (propertize "Permission needed" 'face '(:inherit warning :weight bold))
+     (when count
+       (concat (propertize " " 'display `(space :align-to (- right ,(+ 2 (length count)))))
+               (funcall dim count)))
+     "\n"
+     (mapconcat (lambda (line) (concat indent (propertize line 'face 'default)))
+                (my/permission--clean-title tool-call (- columns 6))
+                "\n")
+     "\n" air
+     indent (string-join choices (funcall dim "     "))
+     "\n" (propertize " " 'face '(:height 0.4)))))
+
+(defun my/permission--card-buffer (thread)
+  (format " *my/permission %s*" (buffer-name thread)))
+
+(defun my/permission--hide (thread)
+  (when (fboundp 'posframe-hide)
+    (posframe-hide (my/permission--card-buffer thread)))
+  (remhash thread my/permission--shown))
+
+(defun my/permission-card-update (thread)
+  "Show THREAD's card above its docked input, or take it away."
+  (let* ((pending (and (buffer-live-p thread) (my/permission--pending thread)))
+         (input (and pending my/agent-dock-input (my/agent-dock-input-window thread))))
+    (when (buffer-live-p thread)
+      (with-current-buffer thread
+        (unless (eq (and pending t) my/permission-keys-mode)
+          (my/permission-keys-mode (if pending 1 -1))
+          (when (fboundp 'evil-normalize-keymaps) (evil-normalize-keymaps)))))
+    (if (not (and input (window-live-p input)
+                  (eq (window-frame input) (selected-frame))
+                  (my/toast-usable-p) my/palette-surface))
+        (my/permission--hide thread)
+      (let* ((spec (ignore-errors (my/agent-field--spec input)))
+             (inside (window-inside-pixel-edges input))
+             (x (if spec (nth 0 spec) (nth 0 inside)))
+             (top (if spec (nth 1 spec) (nth 1 inside)))
+             (width (if spec (nth 2 spec) (- (nth 2 inside) (nth 0 inside))))
+             (columns (max 20 (/ (- width 24) (frame-char-width))))
+             (text (my/permission--card-text pending columns))
+             (key (list text x top columns my/palette-surface)))
+        (unless (equal key (gethash thread my/permission--shown))
+          (puthash thread key my/permission--shown)
+          (let* ((title (format "my/permission-%s" (buffer-name thread)))
+                 (styled (my/palette-style-p))
+                 (frame
+                  (posframe-show (my/permission--card-buffer thread)
+                                 :string text
+                                 :poshandler
+                                 (lambda (info)
+                                   (cons x (max 0 (- top (plist-get info :posframe-height)
+                                                     my/permission-card-gap))))
+                                 :width columns :min-width columns
+                                 :background-color my/palette-surface
+                                 :foreground-color (face-attribute 'default :foreground)
+                                 :internal-border-width (if styled 0 1)
+                                 :internal-border-color my/palette-border
+                                 :left-fringe 12 :right-fringe 12
+                                 :lines-truncate t
+                                 :override-parameters `((title . ,title))
+                                 :accept-focus nil)))
+            (when (and styled (frame-live-p frame))
+              (ignore-errors (frame-style-round title my/palette-radius my/palette-border 1)))))))))
+
+(defun my/permission-refresh ()
+  "Bring every thread's card in line with its requests and windows."
+  (maphash (lambda (thread _) (unless (buffer-live-p thread) (my/permission--hide thread)))
+           my/permission--shown)
+  (dolist (buffer (buffer-list))
+    (when (with-current-buffer buffer (derived-mode-p 'agent-shell-mode))
+      (ignore-errors (my/permission-card-update buffer)))))
+
+(defvar my/permission--timer nil)
+(defun my/permission--refresh-soon (&rest _)
+  (when (timerp my/permission--timer) (cancel-timer my/permission--timer))
+  (setq my/permission--timer
+        (run-at-time 0 nil (lambda () (with-local-quit (my/permission-refresh))))))
+
+(defun my/permission--subscribe ()
+  (dolist (event '(permission-request permission-response turn-complete))
+    (agent-shell-subscribe-to :shell-buffer (current-buffer) :event event
+                              :on-event #'my/permission--refresh-soon)))
+(add-hook 'agent-shell-mode-hook #'my/permission--subscribe)
+(add-hook 'kill-buffer-hook (lambda () (when (derived-mode-p 'agent-shell-mode)
+                                         (my/permission--hide (current-buffer)))))
+
+;; The card follows the input field: redraw it whenever the fields are.
+(advice-add 'my/agent-field-sync :after #'my/permission--refresh-soon)
+(add-hook 'window-selection-change-functions #'my/permission--refresh-soon)
+
+(defun my/permission--no-jump (jump &rest arguments)
+  "Don't scroll a docked thread down to its permission dialog: the card
+shows the request.  Asked for by its key, the jump still happens."
+  (if (and (not (eq this-command 'agent-shell-jump-to-latest-permission-button-row))
+           (derived-mode-p 'agent-shell-mode)
+           my/agent-dock-input
+           (my/agent-dock-input-window (current-buffer)))
+      t
+    (apply jump arguments)))
+(with-eval-after-load 'agent-shell
+  (advice-add 'agent-shell-jump-to-latest-permission-button-row :around #'my/permission--no-jump))
+
 ;;; No echo area ---------------------------------------------------------------
 
 ;; Prompts open in the palette and messages are toasts, so the line Emacs keeps
