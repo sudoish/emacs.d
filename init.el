@@ -3562,7 +3562,6 @@ agent-shell's own toggle only knows about one window per thread."
 ;; - Messages show as a small toast in the bottom-right corner and fade after
 ;;   3 seconds (errors after 6).  *Messages* (SPC h e) still has every one.
 ;;   Eldoc's hint about the code at point shows there too.
-;; - There is no echo area under the windows (see "No echo area" below).
 ;; The palette keeps the code font: the notes beside each match are aligned
 ;; by character width and would scatter in a proportional font.
 ;; If any of this misbehaves, M-x my/palette-mode turns it all off.
@@ -4061,7 +4060,7 @@ while a prompt is open, keep Emacs's own display."
       (ignore-errors (my/toast text 'error)))))
 
 ;; Eldoc's hint about the code at point (a function's arguments, a variable's
-;; doc) shows as a toast too, now that there is no echo area.  It changes as the
+;; doc) shows as a toast too, out of the way in the corner.  It changes as the
 ;; cursor moves, so it gives way to a message or error still on screen, and goes
 ;; away when the cursor reaches code with nothing to say.
 (defun my/eldoc-toast (docs _interactive)
@@ -4339,104 +4338,6 @@ shows the request.  Asked for by its key, the jump still happens."
     (apply jump arguments)))
 (with-eval-after-load 'agent-shell
   (advice-add 'agent-shell-jump-to-latest-permission-button-row :around #'my/permission--no-jump))
-
-;;; No echo area ---------------------------------------------------------------
-
-;; Prompts open in the palette and messages are toasts, so the line Emacs keeps
-;; under the windows for the echo area stood empty.  Frames are now made without
-;; a minibuffer (early-init.el), so the bottom bar is the last thing on screen.
-;; Emacs keeps the minibuffer in a frame of its own, which is held out of sight:
-;; attached to the main frame, transparent, off its top-left corner.  Emacs
-;; shows that frame by itself whenever it writes a message, so it is put away
-;; again after every command.  A prompt that skips the palette (M-:, or a
-;; single-key question) brings it up where the palette opens, styled the same.
-
-(defvar my/echo-hidden-parameters
-  '((alpha . 0) (left . -2000) (top . -2000) (width . 1) (height . 1))
-  "Where the minibuffer frame waits, unseen.")
-
-(defvar my/echo--prompting 0 "Depth of prompts showing the minibuffer frame.")
-
-(defun my/echo-frame ()
-  "The frame holding the main frames' minibuffer, if it is a separate one."
-  (let* ((main (or (frame-parent) (selected-frame)))
-         (frame (window-frame (minibuffer-window main))))
-    (unless (or (eq frame main)
-                (and (boundp 'mini-frame-frame) (eq frame mini-frame-frame)))
-      frame)))
-
-(defun my/echo-put-away (&optional frame)
-  "Hold the minibuffer FRAME out of sight."
-  (when-let* ((frame (or frame (my/echo-frame))))
-    (when (and (zerop my/echo--prompting) (frame-visible-p frame))
-      (modify-frame-parameters frame my/echo-hidden-parameters)
-      (make-frame-invisible frame t))))
-
-(defun my/echo-setup ()
-  "Attach the minibuffer frame to the main frame and put it away.
-A frame of its own would be a separate window, which in fullscreen lives on
-another Space: showing it would switch to that Space."
-  (when-let* ((frame (my/echo-frame)))
-    (let ((main (or (frame-parent) (selected-frame))))
-      (modify-frame-parameters frame `((parent-frame . ,main) (undecorated . t)
-                                       (child-frame-border-width . 1)
-                                       (internal-border-width . 3)))
-      (my/echo-put-away frame))))
-
-(defun my/echo-show (frame)
-  "Bring the minibuffer FRAME up where the palette opens."
-  (setq my/echo--prompting (1+ my/echo--prompting))
-  (let ((parent (or (frame-parent frame) (selected-frame))))
-    (modify-frame-parameters
-     frame `((alpha . 1.0)
-             (left . 0.5)
-             (top . ,(round (* (if (boundp 'my/palette-top) my/palette-top 0.14)
-                               (frame-pixel-height parent))))
-             (width . ,(if (boundp 'my/palette-width) my/palette-width 0.56))
-             (height . 1)
-             ,@(when (bound-and-true-p my/palette-surface)
-                 `((background-color . ,my/palette-surface))))))
-  (make-frame-visible frame))
-
-(defun my/echo-hide ()
-  (setq my/echo--prompting (max 0 (1- my/echo--prompting)))
-  (my/echo-put-away))
-
-(defun my/echo--minibuffer-setup ()
-  "A prompt that opened in the minibuffer frame, not the palette: show it."
-  (let ((frame (window-frame (minibuffer-window))))
-    (when (eq frame (my/echo-frame))
-      (my/echo-show frame)
-      (add-hook 'minibuffer-exit-hook #'my/echo--minibuffer-exit nil t))))
-
-(defun my/echo--minibuffer-exit ()
-  (my/echo-hide))
-
-(defun my/echo--around-read (read &rest arguments)
-  "Single-key questions write their prompt to the echo area: show it."
-  (let ((frame (and (stringp (car arguments)) (my/echo-frame))))
-    (if (not frame)
-        (apply read arguments)
-      (my/echo-show frame)
-      (unwind-protect (apply read arguments)
-        (my/echo-hide)))))
-
-;; Emacs makes a frame no more transparent than this; the waiting frame must
-;; be fully so.
-(setq frame-alpha-lower-limit 0)
-
-;; A prompt shown in the minibuffer frame grows the frame to fit, as the
-;; palette does (mini-frame binds its own resizer while it is in use).
-(setq resize-mini-frames t)
-
-(when (my/echo-frame)
-  (add-hook 'minibuffer-setup-hook #'my/echo--minibuffer-setup)
-  (add-hook 'post-command-hook #'my/echo-put-away)
-  (dolist (function '(read-key read-char read-char-exclusive read-event))
-    (advice-add function :around #'my/echo--around-read))
-  (if after-init-time
-      (my/echo-setup)
-    (add-hook 'window-setup-hook #'my/echo-setup)))
 
 ;;; Leader keys -----------------------------------------------------------------
 

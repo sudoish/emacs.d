@@ -24,16 +24,6 @@
 (push '(width . 190) default-frame-alist)
 (push '(height . 56) default-frame-alist)
 
-;; No echo area under the windows: frames have no minibuffer of their own, and
-;; Emacs keeps it in a separate frame, made transparent and out of sight from the
-;; start (see "No echo area" in init.el).  Only in the macOS app: a terminal
-;; frame needs its echo area.  To get it back in the app too, delete this form.
-(when (eq initial-window-system 'ns)
-  (push '(minibuffer . nil) default-frame-alist)
-  (setq minibuffer-frame-alist
-        '((alpha . 0) (left . -2000) (top . -2000) (width . 1) (height . 1)
-          (undecorated . t))))
-
 (setq inhibit-startup-screen t
       frame-inhibit-implied-resize t
       frame-resize-pixelwise t)

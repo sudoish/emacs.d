@@ -19,8 +19,8 @@ of threads and a chat input docked at the bottom.
 - **Command palette:** every prompt (`Cmd-P`, `M-x`, `:`, files, buffers, grep) opens in a
   floating palette near the top of the screen, with rounded corners and a shadow. Key menus
   (which-key, magit) open in the same place.
-- **No echo area:** messages and eldoc hints show as small toasts in the bottom-right corner,
-  and the bar under the windows is the last thing on screen.
+- **Toasts:** messages and eldoc hints show as small toasts in the bottom-right corner,
+  instead of flashing in the echo area.
 - **Also:** harpoon, an oil-like file browser, magit, tree-sitter, an embedded browser
   (`SPC b`), a terminal (`SPC ;`) and a welcome screen (`SPC w`).
 
@@ -72,7 +72,7 @@ grammars, and leaves your `local.el` alone.
 
 | Path | What |
 | --- | --- |
-| `early-init.el` | Settings that must apply before the first frame: no toolbar, frame size, no echo area |
+| `early-init.el` | Settings that must apply before the first frame: no toolbar, frame size |
 | `init.el` | Everything else |
 | `local.example.el` | Template for `local.el` |
 | `prompts/` | Prompts sent to agents (`SPC a R` reviews a branch) |
