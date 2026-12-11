@@ -3515,7 +3515,17 @@ agent-shell's own toggle only knows about one window per thread."
   (evil-define-key 'normal agent-shell-mode-map (kbd "C-n") #'my/threads-sidebar-toggle))
 
 (defun my/agent-input-setup ()
-  (add-hook 'post-command-hook #'my/agent-input-refresh nil t))
+  (add-hook 'post-command-hook #'my/agent-input-refresh nil t)
+  ;; The band is redrawn on agent-shell's heartbeat, which stops once the
+  ;; agent goes idle: without this, "Working" stayed on screen after the reply
+  ;; until the next key press.
+  (let ((buffer (current-buffer)))
+    (agent-shell-subscribe-to
+     :shell-buffer buffer
+     :event 'status-changed
+     :on-event (lambda (_)
+                 (when (buffer-live-p buffer)
+                   (with-current-buffer buffer (ignore-errors (my/agent-input-refresh))))))))
 (add-hook 'agent-shell-mode-hook #'my/agent-input-setup)
 
 (defun my/threads-look ()
@@ -4050,6 +4060,11 @@ KIND `hint' (eldoc's note about the code at point) gives way to the others."
   "For `set-message-functions': show TEXT as a toast instead of in the echo area."
   (cond ((or my/toast-pass (not (my/toast-usable-p)) (string-blank-p text)) nil)
         ((seq-some (lambda (re) (string-match-p re text)) my/toast-ignore) t)
+        ;; The echo of a key sequence being typed ("SPC-", "SPC f (C-h for
+        ;; help)"): which-key shows the keys already.
+        ((key-valid-p (string-remove-suffix
+                       "-" (string-trim (replace-regexp-in-string "(C-h for help)" "" text))))
+         t)
         (t (ignore-errors (my/toast text)) t)))
 
 (defun my/toast-error (data context caller)
@@ -4115,14 +4130,15 @@ while a prompt is open, keep Emacs's own display."
 
 ;; When an agent asks for permission (to run a command, edit a file, fetch a
 ;; page), agent-shell writes a dialog into the conversation and scrolls down to
-;; it.  With the input docked, the request now also shows as a card floating
+;; it.  With the input docked, the request shows instead as a card floating
 ;; just above the input field, in that thread's column, wherever the
-;; conversation is scrolled to.  It stays until the request is answered.
+;; conversation is scrolled to, tinted with the theme's warning colour so it
+;; reads as waiting on you.  It stays until the request is answered.
 ;;   y  allow    !  always allow    n  reject (and stop the turn)    v  view diff
 ;; The keys answer from the input while the draft is empty; with something
 ;; typed they type as usual, and up in the conversation they keep their usual
-;; meaning (n is the next search match there).  The dialog stays in the
-;; conversation as a record, and the view no longer jumps to it.
+;; meaning (n is the next search match there).  The conversation shows the
+;; tool call itself, not a second copy of the request.
 ;; A thread whose input isn't docked keeps agent-shell's own behaviour.
 
 (defvar my/permission-card-gap 8 "Pixels between the card and the input field.")
@@ -4219,8 +4235,8 @@ while a prompt is open, keep Emacs's own display."
 
 (defun my/permission--card-text (pending columns)
   (let* ((tool-call (cdr (car pending)))
-         (accent (or my/ui-accent (face-attribute 'default :foreground)))
-         (key (lambda (text) (propertize text 'face `(:foreground ,accent :weight bold))))
+         (warning (car (my/permission--colors)))
+         (key (lambda (text) (propertize text 'face `(:foreground ,warning :weight bold))))
          (dim (lambda (text) (propertize text 'face 'shadow)))
          (icon (if (fboundp 'nerd-icons-codicon)
                    (my/tab--propo (nerd-icons-codicon "nf-cod-shield" :face 'warning))
@@ -4253,6 +4269,14 @@ while a prompt is open, keep Emacs's own display."
      indent (string-join choices (funcall dim "     "))
      "\n" (propertize " " 'face '(:height 0.4)))))
 
+(defun my/permission--colors ()
+  "The card's (WARNING BACKGROUND BORDER): the palette's surface warmed with
+the theme's warning colour, and a border in that colour."
+  (let ((warning (or (face-attribute 'warning :foreground nil t) "#ecbe7b")))
+    (list warning
+          (my/ui-blend my/palette-surface warning (if my/ui-dark 0.13 0.10))
+          (my/ui-blend my/palette-surface warning 0.75))))
+
 (defun my/permission--card-buffer (thread)
   (format " *my/permission %s*" (buffer-name thread)))
 
@@ -4281,7 +4305,8 @@ while a prompt is open, keep Emacs's own display."
              (width (if spec (nth 2 spec) (- (nth 2 inside) (nth 0 inside))))
              (columns (max 20 (/ (- width 24) (frame-char-width))))
              (text (my/permission--card-text pending columns))
-             (key (list text x top columns my/palette-surface)))
+             (colors (my/permission--colors))
+             (key (list text x top columns colors)))
         (unless (equal key (gethash thread my/permission--shown))
           (puthash thread key my/permission--shown)
           (let* ((title (format "my/permission-%s" (buffer-name thread)))
@@ -4294,16 +4319,16 @@ while a prompt is open, keep Emacs's own display."
                                    (cons x (max 0 (- top (plist-get info :posframe-height)
                                                      my/permission-card-gap))))
                                  :width columns :min-width columns
-                                 :background-color my/palette-surface
+                                 :background-color (nth 1 colors)
                                  :foreground-color (face-attribute 'default :foreground)
                                  :internal-border-width (if styled 0 1)
-                                 :internal-border-color my/palette-border
+                                 :internal-border-color (nth 2 colors)
                                  :left-fringe 12 :right-fringe 12
                                  :lines-truncate t
                                  :override-parameters `((title . ,title))
                                  :accept-focus nil)))
             (when (and styled (frame-live-p frame))
-              (ignore-errors (frame-style-round title my/palette-radius my/palette-border 1)))))))))
+              (ignore-errors (frame-style-round title my/palette-radius (nth 2 colors) 1.5)))))))))
 
 (defun my/permission-refresh ()
   "Bring every thread's card in line with its requests and windows."
@@ -4330,6 +4355,23 @@ while a prompt is open, keep Emacs's own display."
 ;; The card follows the input field: redraw it whenever the fields are.
 (advice-add 'my/agent-field-sync :after #'my/permission--refresh-soon)
 (add-hook 'window-selection-change-functions #'my/permission--refresh-soon)
+
+;; agent-shell asks this before writing its dialog into the conversation; a
+;; non-nil answer means the request is handled elsewhere, here by the card.
+;; Threads without a docked input get the dialog as usual.
+(defun my/permission--responder (permission)
+  (let* ((tool-call (map-elt permission :tool-call))
+         (thread (seq-find (lambda (buffer)
+                             (with-current-buffer buffer
+                               (and (derived-mode-p 'agent-shell-mode)
+                                    (seq-some (lambda (entry) (equal (cdr entry) tool-call))
+                                              (ignore-errors
+                                                (map-elt (agent-shell--state) :tool-calls))))))
+                           (buffer-list))))
+    (when (and thread my/agent-dock-input (my/agent-dock-input-window thread))
+      (my/permission--refresh-soon)
+      t)))
+(setq agent-shell-permission-responder-function #'my/permission--responder)
 
 (defun my/permission--no-jump (jump &rest arguments)
   "Don't scroll a docked thread down to its permission dialog: the card
