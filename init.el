@@ -2262,7 +2262,9 @@ RET on it does ACTION; see `my/welcome-open'."
 ;;                  inside the browser)
 ;;   SPC t n / t c  new tab, on the welcome screen / close this tab
 ;;   SPC t m        pick a tab by name
-;;   C-. or SPC q   in a thread's tab: back to the tab you came from
+;;   C-.            in a thread's tab: back to the tab you came from
+;;   SPC q          close what the tab shows, and the tab with it (a thread
+;;                  keeps running in the sidebar)
 ;; A tab is named after what it shows, with an icon.  A thread's tab has a dot
 ;; while it works (yellow), waits on you (red), or finished while you were
 ;; elsewhere (green).  The sidebar, when on, shows in every tab.
@@ -2493,10 +2495,13 @@ thread renamed since then (its title came in later) would get a second tab."
 ;;   details are readable.
 ;; - Replies use the theme's syntax colours for structure: headings, bold
 ;;   lead-ins, list markers, inline code and table headers each have one.
-;; - A reply is capped at `my/agent-measure' columns and centred.
+;; - A reply is capped at `my/agent-measure' columns and centred, and keeps at
+;;   least `my/agent-min-margin' columns on each side, sidebar open or not.
 ;; - The sidebar sits on a darker surface than the chat, with quiet labels.
 
 (defvar my/agent-measure 120 "Widest a thread's text gets, in columns.")
+(defvar my/agent-min-margin 6
+  "Columns kept empty on each side of a thread's text and input, at least.")
 ;; Every colour below is worked out from the active theme, so SPC t h (pick a
 ;; theme) recolours the chat, the sidebar and the tables together.  Accents come
 ;; from the theme's own syntax colours; neutrals are mixes of its text and
@@ -2723,12 +2728,14 @@ thread renamed since then (its title came in later) would get a second tab."
 (with-eval-after-load 'agent-shell-chat-mode (my/ui-faces))
 
 (defun my/agent-fit-window (window)
-  "Centre WINDOW's text when it is wider than `my/agent-measure'."
+  "Centre WINDOW's text when it is wider than `my/agent-measure'.
+A narrower window still keeps `my/agent-min-margin' on each side."
   (when (window-live-p window)
     (let* ((agent (with-current-buffer (window-buffer window)
                     (derived-mode-p 'agent-shell-mode)))
            (margin (if agent
-                       (max 0 (/ (- (window-total-width window) 2 my/agent-measure) 2))
+                       (max my/agent-min-margin
+                            (/ (- (window-total-width window) 2 my/agent-measure) 2))
                      0))
            (now (window-margins window)))
       (when (or agent (window-parameter window 'my/agent-fitted))
@@ -4405,13 +4412,27 @@ shows the request.  Asked for by its key, the jump still happens."
 
 (defun my/close-buffer ()
   "SPC q: hide an agent, close a utility window, otherwise kill the buffer.
-It never quits Emacs: use :qa for that."
+In a tab that is about this buffer, the tab closes too and the one you were
+on before comes back; a thread keeps running in the sidebar.  The last tab
+stays.  It never quits Emacs: use :qa for that."
   (interactive)
-  (cond ((derived-mode-p 'agent-shell-mode) (my/agent-toggle))
-        ((or (derived-mode-p 'special-mode 'comint-mode 'eat-mode 'dired-mode)
-             (window-parameter nil 'quit-restore))
-         (quit-window))
-        (t (kill-current-buffer))))
+  (let* ((buffer (current-buffer))
+         (own-tab (and (cdr (funcall tab-bar-tabs-function))
+                       (eq (my/tab--buffer (tab-bar--current-tab)) buffer)))
+         (utility (or (derived-mode-p 'special-mode 'comint-mode 'eat-mode 'dired-mode)
+                      (window-parameter nil 'quit-restore))))
+    (cond ((and own-tab (derived-mode-p 'agent-shell-mode))
+           (tab-bar-close-tab))
+          ((and own-tab utility)
+           (tab-bar-close-tab)
+           (bury-buffer buffer))
+          (own-tab
+           ;; Only once the buffer is gone: saving it can be cancelled.
+           (kill-current-buffer)
+           (unless (buffer-live-p buffer) (tab-bar-close-tab)))
+          ((derived-mode-p 'agent-shell-mode) (my/agent-toggle))
+          (utility (quit-window))
+          (t (kill-current-buffer)))))
 
 (use-package general
   :config
