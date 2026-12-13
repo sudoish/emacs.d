@@ -3979,7 +3979,9 @@ for its maximum, which left the card twice as tall as its contents."
 (defvar my/toast-ignore '("\\`Mark set" "\\`Mark activated" "\\`Mark saved"
                           "\\`Auto-saving" "\\`Quit\\'"
                           ;; Said by the key menu each time it opens.
-                          "\\`Truncate long lines \\(en\\|dis\\)abled")
+                          "\\`Truncate long lines \\(en\\|dis\\)abled"
+                          ;; agent-shell, each time a thread starts.
+                          "\\`Created .*/transcripts/")
   "Messages not worth a toast.  They still go to *Messages*.")
 
 (defun my/toast-usable-p ()

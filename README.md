@@ -1,27 +1,50 @@
+<div align="center">
+
 # Emacs for agent work
 
-An Emacs configuration for working with coding agents ([OpenCode](https://opencode.ai), Claude,
-Codex) on macOS, with Neovim's keys. Agent sessions are ordinary Emacs buffers
-([agent-shell](https://github.com/xenodium/agent-shell) over ACP), one tab each, with a sidebar
-of threads and a chat input docked at the bottom.
+**Run your coding agents inside Emacs, with Neovim's keys.**<br>
+Agent threads in tabs, a floating command palette, and permission requests you can't miss.
 
-- **Neovim keys:** evil, with `SPC` as leader. Press `SPC` and wait to see every binding.
-- **Agent threads:** `SPC a a` picks any thread, open or earlier. `SPC a n` starts a new one
-  (`SPC o o`, `o c`, `o x` with OpenCode, Claude or Codex), and `C-n` toggles the threads
-  sidebar. The input is docked under the conversation and stays at the bottom while it
-  scrolls. `SPC a R` asks the agent to review a branch, with the prompt in
+[OpenCode](https://opencode.ai) · Claude Code · Codex  ·  macOS  ·  Emacs 31
+
+<a href="docs/demo.mp4"><img src="docs/demo.gif" alt="A short demo: opening a file from the palette, asking an OpenCode agent for a feature, allowing it to run the tests from the permission card, and reviewing the diff in Magit" width="100%"></a>
+
+<sub>[Watch the demo in full quality](docs/demo.mp4)</sub>
+
+</div>
+
+## Install in one prompt
+
+Paste this into OpenCode, Claude Code, Codex or any coding agent on your Mac:
+
+```text
+Install the Emacs agentic coding setup from https://github.com/sudoish/emacs.d on this Mac.
+Follow https://raw.githubusercontent.com/sudoish/emacs.d/main/INSTALL.md step by step.
+```
+
+It checks your Mac, asks a few questions (which agents, the default one, the font size), and
+waits for your yes before installing anything. More under [Install](#install-with-your-coding-agent).
+
+## What you get
+
+- **Agent threads, one per tab.** Agent sessions are ordinary Emacs buffers
+  ([agent-shell](https://github.com/xenodium/agent-shell) over ACP). `SPC a n` starts one
+  (`SPC o o`, `o c`, `o x` for OpenCode, Claude or Codex), `SPC a a` picks any thread, open or
+  earlier, and `C-n` shows them all in a sidebar. The input stays docked at the bottom while
+  the conversation scrolls. `SPC a R` asks the agent to review a branch, with the prompt in
   `prompts/review-branch.md`.
-- **Permission card:** when an agent asks to run a command or edit a file, the request floats
-  just above the input, wherever the conversation is scrolled. Answer from the input with `y`
-  (allow), `!` (always allow), `n` (reject) or `v` (view the diff).
-- **Crew:** if you run an [OpenCode](https://opencode.ai) crew (bots that start threads on
+- **Permission requests you can't miss.** When an agent wants to run a command or edit a file,
+  a card floats right above the input, wherever the conversation is scrolled. Answer from the
+  input with `y` (allow), `!` (always allow), `n` (reject) or `v` (view the diff).
+- **A palette for everything.** Every prompt (`Cmd-P`, `M-x`, `:`, files, buffers, grep) opens
+  in a floating palette near the top of the screen, with rounded corners and a shadow. Key
+  menus (which-key, Magit) open in the same place.
+- **Neovim keys.** Evil, with `SPC` as leader. Press `SPC` and wait to see every binding.
+- **Quiet notifications.** Messages and eldoc hints show as small toasts in the bottom-right
+  corner instead of flashing in the echo area.
+- **Crew.** If you run an [OpenCode](https://opencode.ai) crew (bots that start threads on
   their own), the sidebar lists the bots and their threads. Without one it simply doesn't show.
-- **Command palette:** every prompt (`Cmd-P`, `M-x`, `:`, files, buffers, grep) opens in a
-  floating palette near the top of the screen, with rounded corners and a shadow. Key menus
-  (which-key, magit) open in the same place.
-- **Toasts:** messages and eldoc hints show as small toasts in the bottom-right corner,
-  instead of flashing in the echo area.
-- **Also:** harpoon, an oil-like file browser, magit, tree-sitter, an embedded browser
+- **Also:** Harpoon, an oil-like file browser, Magit, tree-sitter, an embedded browser
   (`SPC b`), a terminal (`SPC ;`) and a welcome screen (`SPC w`).
 
 `init.el` is one file, split into sections with a comment at the top of each explaining what it
@@ -92,6 +115,7 @@ grammars, and leaves your `local.el` alone.
 | `early-init.el` | Settings that must apply before the first frame: no toolbar, frame size |
 | `init.el` | Everything else |
 | `local.example.el` | Template for `local.el` |
+| `docs/` | The demo video and GIF |
 | `prompts/` | Prompts sent to agents (`SPC a R` reviews a branch) |
 | `INSTALL.md` | Step-by-step install, written for a coding agent to follow |
 | `install.sh` | Checks, builds the native modules and grammars, starts `local.el` |
