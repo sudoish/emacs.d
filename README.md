@@ -7,7 +7,7 @@ Agent threads in tabs, a floating command palette, and permission requests you c
 
 [OpenCode](https://opencode.ai) · Claude Code · Codex  ·  macOS  ·  Emacs 31
 
-<a href="docs/demo.mp4"><img src="docs/demo.gif" alt="A short demo: opening a file from the palette, asking an OpenCode agent for a feature, allowing it to run the tests from the permission card, and reviewing the diff in Magit" width="100%"></a>
+<a href="docs/demo.mp4"><img src="docs/demo.gif" alt="A short demo: three agent threads (two OpenCode, one Claude Code) working at once in their own tabs, answering their permission requests from the thread that needs you, opening Claude's review from the thread picker, and reviewing every change in Magit" width="100%"></a>
 
 <sub>[Watch the demo in full quality](docs/demo.mp4)</sub>
 
