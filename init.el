@@ -971,8 +971,10 @@ Returns an alist of (candidate . session)."
   (let* ((earlier (my/threads--earlier))
          (root (my/harpoon--root))
          (open-source
+          ;; No :state (preview): showing a thread in this window, even for a
+          ;; preview, made RET open it here or in a second tab instead of
+          ;; going to the tab it already has.
           `(:name "Open" :category buffer :face consult-buffer
-            :state ,#'consult--buffer-state
             :items ,(lambda () (mapcar #'buffer-name (agent-shell-buffers)))
             :annotate ,(lambda (name) (concat "  " (my/threads--status (get-buffer name))))
             :action ,(lambda (name) (my/threads--show (get-buffer name)))))
@@ -2425,9 +2427,17 @@ input, would carry that window's settings into the new tab."
     (when-let* ((window (my/tab--main-window))) (select-window window))))
 
 (defun my/display-buffer-in-tab (buffer alist)
-  "`display-buffer-in-tab', made from a main window.  A display action."
+  "`display-buffer-in-tab', made from a main window.  A display action.
+The tab that already belongs to BUFFER is found by its name's buffer first:
+Emacs looks for it by the buffer names it saved when the tab was left, so a
+thread renamed since then (its title came in later) would get a second tab."
   (my/tab--leave-side-window)
-  (display-buffer-in-tab buffer alist))
+  (or (when-let* ((index (seq-position (funcall tab-bar-tabs-function) buffer
+                                       (lambda (tab buffer) (eq (my/tab--buffer tab) buffer)))))
+        (tab-bar-select-tab (1+ index))
+        (when-let* ((window (get-buffer-window buffer)))
+          (select-window window)))
+      (display-buffer-in-tab buffer alist)))
 
 (defun my/tab-show (buffer)
   "Go to the tab showing BUFFER, or open a tab for it."
