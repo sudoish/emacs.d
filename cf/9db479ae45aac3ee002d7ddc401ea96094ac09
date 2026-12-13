@@ -1,0 +1,14 @@
+init.el
+  h_8a472ace01776f 2265-2267,2498-2499,2503-2504,2731-2732,2737-2738,4415-4417,4419-4435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf9db479ae45aac3ee002d7ddc401ea96094ac09",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}
