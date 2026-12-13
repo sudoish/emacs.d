@@ -116,7 +116,7 @@
 ;; Same font as Ghostty.  Prose can switch to a proportional font with SPC t v.
 ;; Set these in local.el to use others.
 (defvar my/font "JetBrainsMono Nerd Font" "The code font.")
-(defvar my/font-height 150 "Size of the code font, in tenths of a point.")
+(defvar my/font-height 195 "Size of the code font, in tenths of a point.")
 (defvar my/prose-font "Avenir Next" "The proportional font for prose.")
 (set-face-attribute 'default nil :family my/font :height my/font-height)
 (set-face-attribute 'fixed-pitch nil :family my/font :height 1.0)
